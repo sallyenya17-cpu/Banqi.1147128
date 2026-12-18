@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>象棋(暗棋)</title>
+  <style>
+    /* =========================================
+       莫蘭迪藍色系與全域變數設定
+       ========================================= */
+    :root {
+      --bg-page: #E6ECF0;           /* 柔和霧藍背景 */
+      --bg-card: #F5F7F9;           /* 主卡片底色 */
+      --board-bg: #CBD8E4;          /* 棋盤莫蘭迪藍底色 */
+      --board-line: #7D95AC;        /* 棋盤格線色 */
+      --cell-bg: #DCE6EF;           /* 棋格淺霧藍 */
+      --primary: #5B768E;           /* 主按鈕莫蘭迪深藍 */
+      --primary-hover: #4A6277;
+      --text-main: #2F3E4E;         /* 主要深灰藍文字 */
+      --text-muted: #687B8C;        /* 輔助說明文字 */
+      --cover-bg: #6F889E;          /* 未翻開蓋牌莫蘭迪藍 */
+      --cover-border: #566E84;      /* 蓋牌邊框 */
+      --red-piece: #B54949;         /* 紅方磚紅色 */
+      --red-border: #963838;
+      --black-piece: #2D4052;       /* 黑方深靛藍色 */
+      --black-border: #1E2C3A;
+      --piece-face: #FAFBFD;        /* 棋子正面象牙白 */
+      --highlight-select: #5B8FB9;  /* 選中棋子光暈 */
+      --hint-move: rgba(91, 143, 185, 0.65);   /* 可移動空位提示 */
+      --hint-capture: rgba(181, 73, 73, 0.85); /* 可吃子提示框 */
+      --shadow-soft: 0 8px 24px rgba(47, 62, 78, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    /* 主容器（橫向 8x4 棋盤在桌機與手機皆清晰寬敞） */
+    .app-container {
+      width: 100%;
+      max-width: 680px;
+      background: var(--bg-card);
+      border-radius: 20px;
+      box-shadow: var(--shadow-soft);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* =========================================
+       頂部標題與模式切換區
+       ========================================= */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .title-group h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--text-main);
+    }
+
+    .mode-switch {
+      display: flex;
+      background: #DDE5ED;
+      border-radius: 12px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .mode-btn.active {
+      background: var(--primary);
+      color: #FFFFFF;
+    }
+
+    /* =========================================
+       狀態與雙方剩餘子數列
+       ========================================= */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #EBF0F5;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .turn-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .turn-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--primary);
+      transition: background-color 0.24s ease;
+      flex-shrink: 0;
+    }
+
+    .turn-dot.red {
+      background: var(--red-piece);
+    }
+
+    .turn-dot.black {
+      background: var(--black-piece);
+    }
+
+    .counts-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+    }
+
+    .count-badge {
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: #FFFFFF;
+      font-weight: 700;
+    }
+
+    .count-badge.red {
+      color: var(--red-piece);
+    }
+
+    .count-badge.black {
+      color: var(--black-piece);
+    }
+
+    /* =========================================
+       中央橫向 8 欄 x 4 列暗棋盤區
+       ========================================= */
+    .board-wrapper {
+      width: 100%;
+      background: var(--board-bg);
+      border-radius: 14px;
+      padding: 8px;
+      border: 2px solid var(--board-line);
+    }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(4, 1fr);
+      width: 100%;
+      aspect-ratio: 8 / 4;
+      border-top: 1.5px solid var(--board-line);
+      border-left: 1.5px solid var(--board-line);
+      background: var(--cell-bg);
+    }
+
+    .cell {
+      background: var(--cell-bg);
+      border-right: 1.5px solid var(--board-line);
+      border-bottom: 1.5px solid var(--board-line);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      min-height: 44px;
+      transition: background-color 0.24s ease;
+    }
+
+    /* 上一步起點與終點標記（不改變版面尺寸） */
+    .cell.last-from {
+      background: #CFDCE8;
+    }
+
+    .cell.last-from::after {
+      content: "";
+      width: 18%;
+      height: 18%;
+      border-radius: 50%;
+      background: rgba(91, 118, 142, 0.5);
+      pointer-events: none;
+    }
+
+    .cell.last-to {
+      box-shadow: inset 0 0 0 2px rgba(91, 118, 142, 0.55);
+    }
+
+    /* 合法移動空位提示 */
+    .cell.valid-move::after {
+      content: "";
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: var(--hint-move);
+      pointer-events: none;
+    }
+
+    /* 合法吃子提示框 */
+    .cell.valid-capture::before {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      border-radius: 8px;
+      border: 2.5px dashed var(--hint-capture);
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    /* 吃子瞬間柔和光暈回饋 */
+    .cell.capture-flash {
+      animation: capturePulse 0.36s ease-out;
+    }
+
+    @keyframes capturePulse {
+      0% {
+        background-color: rgba(181, 73, 73, 0.28);
+      }
+      100% {
+        background-color: var(--cell-bg);
+      }
+    }
+
+    /* =========================================
+       棋子樣式（固定節點、穩定過渡、不跳動）
+       ========================================= */
+    .piece {
+      width: 78%;
+      aspect-ratio: 1 / 1;
+      max-width: 58px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: clamp(0.95rem, 3.2vw, 1.45rem);
+      position: relative;
+      z-index: 2;
+      opacity: 0;
+      pointer-events: none;
+      transition: background-color 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease, opacity 0.2s ease, transform 0.26s ease;
+    }
+
+    .piece.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* 翻開與落子時的柔和過渡感（不影響格線尺寸） */
+    .piece.flip-anim {
+      animation: pieceFlipReveal 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .piece.step-anim {
+      animation: pieceStepArrive 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes pieceFlipReveal {
+      0% {
+        transform: scaleX(0.25);
+        opacity: 0.55;
+      }
+      100% {
+        transform: scaleX(1);
+        opacity: 1;
+      }
+    }
+
+    @keyframes pieceStepArrive {
+      0% {
+        transform: scale(0.84);
+        opacity: 0.72;
+      }
+      100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    /* 未翻開蓋牌狀態（純素色莫蘭迪藍，無外圈/內圈圓環裝飾） */
+    .piece.covered {
+      background: var(--cover-bg);
+      border: 2px solid var(--cover-border);
+      color: transparent;
+      box-shadow: 0 2px 4px rgba(47, 62, 78, 0.14);
+    }
+
+    /* 已翻開正面狀態 */
+    .piece.revealed {
+      background: var(--piece-face);
+      box-shadow: 0 2px 4px rgba(30, 44, 58, 0.14);
+    }
+
+    .piece.revealed::after {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      border-radius: 50%;
+      border: 1.5px solid currentColor;
+      opacity: 0.42;
+    }
+
+    .piece.red {
+      color: var(--red-piece);
+      border: 2px solid var(--red-border);
+    }
+
+    .piece.black {
+      color: var(--black-piece);
+      border: 2px solid var(--black-border);
+    }
+
+    /* 選中棋子高亮（外框光暈不位移） */
+    .piece.selected {
+      box-shadow: 0 0 0 3.5px var(--highlight-select), 0 4px 8px rgba(47, 62, 78, 0.22);
+    }
+
+    /* =========================================
+       雙方吃得棋子展示區
+       ========================================= */
+    .captured-panel {
+      background: #EBF0F5;
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .captured-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 28px;
+    }
+
+    .captured-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .captured-label.red {
+      color: var(--red-piece);
+    }
+
+    .captured-label.black {
+      color: var(--black-piece);
+    }
+
+    .captured-list {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      min-height: 26px;
+    }
+
+    .captured-empty {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .mini-piece {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--piece-face);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.8rem;
+      font-weight: 700;
+      box-shadow: 0 1px 2px rgba(30, 44, 58, 0.12);
+    }
+
+    .mini-piece.red {
+      color: var(--red-piece);
+      border: 1.5px solid var(--red-border);
+    }
+
+    .mini-piece.black {
+      color: var(--black-piece);
+      border: 1.5px solid var(--black-border);
+    }
+
+    /* =========================================
+       底部控制按鈕列
+       ========================================= */
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .btn {
+      min-height: 44px;
+      border: none;
+      border-radius: 12px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s ease, opacity 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #E1E8EF;
+      color: var(--text-main);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #D4DEE8;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    /* =========================================
+       彈窗樣式（遊戲規則 & 附插畫勝負結算卡）
+       ========================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(30, 44, 58, 0.38);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: var(--bg-card);
+      width: 100%;
+      max-width: 340px;
+      border-radius: 20px;
+      padding: 22px 20px;
+      box-shadow: 0 14px 32px rgba(47, 62, 78, 0.16);
+      border: 1px solid #D5DFE8;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .modal-card h2 {
+      font-size: 1.15rem;
+      color: var(--text-main);
+      text-align: center;
+    }
+
+    .modal-body {
+      font-size: 0.92rem;
+      line-height: 1.65;
+      color: var(--text-muted);
+      max-height: 60dvh;
+      overflow-y: auto;
+    }
+
+    .modal-body ul {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .result-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 2px 0;
+    }
+
+    .result-illustration {
+      width: 168px;
+      height: 112px;
+      border-radius: 16px;
+      background: #EBF0F5;
+      border: 1px solid #D5DFE8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .result-text {
+      text-align: center;
+      font-size: 1.3rem;
+      color: var(--text-main);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+
+    .result-text.red-win {
+      color: var(--red-piece);
+    }
+
+    .result-text.black-win {
+      color: var(--black-piece);
+    }
+
+    /* 窄螢幕手機微調：維持橫向 8 欄並確保點擊與字體清楚 */
+    @media (max-width: 520px) {
+      .app-container {
+        padding: 12px;
+        gap: 10px;
+      }
+      .board-wrapper {
+        padding: 6px;
+      }
+      .piece {
+        width: 84%;
+        font-size: clamp(0.85rem, 3.6vw, 1.05rem);
+      }
+      .title-group h1 {
+        font-size: 1.18rem;
+      }
+      .mode-btn {
+        padding: 5px 9px;
+        font-size: 0.8rem;
+      }
+      .mini-piece {
+        width: 24px;
+        height: 24px;
+        font-size: 0.75rem;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="app-container">
+    <!-- 頂部標題與模式切換 -->
+    <header class="header">
+      <div class="title-group">
+        <h1>象棋(暗棋)</h1>
+      </div>
+      <div class="mode-switch" role="group" aria-label="對戰模式">
+        <button type="button" class="mode-btn active" id="modeAiBtn" data-mode="ai">挑戰電腦</button>
+        <button type="button" class="mode-btn" id="modePvpBtn" data-mode="pvp">雙人對決</button>
+      </div>
+    </header>
+
+    <!-- 狀態資訊與雙方剩餘子數列 -->
+    <section class="status-bar" aria-live="polite">
+      <div class="turn-indicator">
+        <span class="turn-dot" id="turnDot"></span>
+        <span id="statusText">請點擊任一蓋牌開局</span>
+      </div>
+      <div class="counts-group">
+        <span class="count-badge red" id="redCount">紅 16</span>
+        <span class="count-badge black" id="blackCount">黑 16</span>
+      </div>
+    </section>
+
+    <!-- 中央橫向 8 欄 x 4 列暗棋盤區 -->
+    <section class="board-wrapper">
+      <div class="board-grid" id="boardGrid"></div>
+    </section>
+
+    <!-- 雙方吃得棋子展示區 -->
+    <section class="captured-panel" aria-label="雙方吃得棋子">
+      <div class="captured-row">
+        <span class="captured-label red">紅方吃得：</span>
+        <div class="captured-list" id="redCapturedList">
+          <span class="captured-empty">—</span>
+        </div>
+      </div>
+      <div class="captured-row">
+        <span class="captured-label black">黑方吃得：</span>
+        <div class="captured-list" id="blackCapturedList">
+          <span class="captured-empty">—</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部控制列 -->
+    <footer class="controls">
+      <button type="button" class="btn btn-primary" id="restartBtn">重新開始</button>
+      <button type="button" class="btn btn-secondary" id="rulesBtn">遊戲規則</button>
+    </footer>
+  </main>
+
+  <!-- 遊戲規則彈窗 -->
+  <div class="modal-backdrop" id="rulesModal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+    <div class="modal-card">
+      <h2 id="rulesTitle">暗棋遊戲規則</h2>
+      <div class="modal-body">
+        <ul>
+          <li><strong>首翻定色</strong>：開局 32 顆棋子全數蓋上，先手翻開第一顆棋子的顏色即為該玩家本局執子顏色。</li>
+          <li><strong>走法規則</strong>：除了「炮／包」之外，所有棋子皆只能<strong>上下左右走一格</strong>（到相鄰空格或吃相鄰可吃的敵子）。</li>
+          <li><strong>階級大小（由大到小）</strong>：<br>帥／將（7）＞ 仕／士（6）＞ 相／象（5）＞ 俥／車（4）＞ 傌／馬（3）＞ 炮／包（2）＞ 兵／卒（1）。</li>
+          <li><strong>一般吃子</strong>：大子可吃同級或較小的敵方已翻開棋子（上下左右相鄰一格）。</li>
+          <li><strong>兵吃將／卒吃帥</strong>：最小的「兵／卒」可直接吃掉最大的「將／帥」，但不能吃其他高階棋子。</li>
+          <li><strong>炮／包跳吃</strong>：「炮／包」移動時只能走相鄰一格空位；但吃子時必須在同一直線或橫線上<strong>隔著正好一顆棋子（無論翻開或蓋著）</strong>跳吃敵方已翻開的棋子，且不限大小。</li>
+        </ul>
+      </div>
+      <button type="button" class="btn btn-primary" id="closeRulesBtn">我知道了</button>
+    </div>
+  </div>
+
+  <!-- 勝負結算彈窗 -->
+  <div class="modal-backdrop" id="resultModal" role="dialog" aria-modal="true" aria-labelledby="resultText">
+    <div class="modal-card">
+      <div class="result-box">
+        <div class="result-illustration" id="resultIllustration" aria-hidden="true"></div>
+        <p class="result-text" id="resultText">你贏了</p>
+      </div>
+      <button type="button" class="btn btn-primary" id="playAgainBtn">再玩一次</button>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================
+       象棋(暗棋)（橫向 8 欄 x 4 列）核心邏輯與適中過渡節奏
+       ========================================= */
+    (() => {
+      const ROWS = 4;
+      const COLS = 8;
+
+      const AI_THINK_DELAY = 620;
+      const ACTION_LOCK_MS = 280;
+      const RESULT_MODAL_DELAY = 420;
+
+      const PIECE_NAMES = {
+        r: { K: '帥', A: '仕', E: '相', R: '俥', H: '傌', C: '炮', P: '兵' },
+        b: { K: '將', A: '士', E: '象', R: '車', H: '馬', C: '包', P: '卒' }
+      };
+
+      const RANK = { K: 7, A: 6, E: 5, R: 4, H: 3, C: 2, P: 1 };
+      const AI_VALUE = { K: 100, A: 55, E: 40, R: 32, H: 24, C: 45, P: 18 };
+
+      function getCelebrateArt(accentColor = '#5B768E') {
+        return `
+          <svg width="168" height="112" viewBox="0 0 168 112" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="34" cy="28" r="4" fill="#8FA8BE" />
+            <circle cx="134" cy="26" r="4.5" fill="#8FA8BE" />
+            <path d="M24 66L31 58L38 66" stroke="${accentColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M130 66L137 58L144 66" stroke="${accentColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M54 34L57 26L60 34L68 37L60 40L57 48L54 40L46 37L54 34Z" fill="${accentColor}" opacity="0.85" />
+            <path d="M112 30L114.5 24L117 30L123 32.5L117 35L114.5 41L112 35L106 32.5L112 30Z" fill="#7D95AC" />
+            <circle cx="84" cy="58" r="26" fill="#FAFBFD" stroke="${accentColor}" stroke-width="2.5" />
+            <circle cx="75" cy="54" r="2.4" fill="#2F3E4E" />
+            <circle cx="93" cy="54" r="2.4" fill="#2F3E4E" />
+            <path d="M75 64C78 69 90 69 93 64" stroke="${accentColor}" stroke-width="2.6" stroke-linecap="round" />
+            <rect x="64" y="90" width="40" height="6" rx="3" fill="#B8C8D6" />
+          </svg>
+        `;
+      }
+
+      const ART_LOSE = `
+        <svg width="168" height="112" viewBox="0 0 168 112" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M36 34C32 34 29 37 29 41C29 44.5 32 47 36 47H54C57 47 59 45 59 42C59 39.3 57 37.3 54.5 37.1C53.5 33.6 50.2 31 46.2 31C43.5 31 41.1 32.2 39.5 34.1C38.4 34 37.2 34 36 34Z" fill="#C6D3DF" />
+          <path d="M114 30C111 30 108.5 32.2 108.5 35C108.5 37.5 110.5 39.5 113 39.5H131C133.5 39.5 135.5 37.5 135.5 35C135.5 32.7 133.8 30.8 131.6 30.5C130.6 27.6 127.8 25.5 124.5 25.5C121.8 25.5 119.4 26.9 118 29C116.7 29.6 115.4 30 114 30Z" fill="#C6D3DF" />
+          <line x1="122" y1="45" x2="120" y2="53" stroke="#7D95AC" stroke-width="2" stroke-linecap="round" />
+          <circle cx="84" cy="60" r="26" fill="#FAFBFD" stroke="#7D95AC" stroke-width="2.5" />
+          <circle cx="75" cy="56" r="2.3" fill="#2F3E4E" />
+          <circle cx="93" cy="56" r="2.3" fill="#2F3E4E" />
+          <path d="M76 69C80 64.5 88 64.5 92 69" stroke="#7D95AC" stroke-width="2.5" stroke-linecap="round" />
+        </svg>
+      `;
+
+      const PIECE_DECK = [
+        { side: 'r', type: 'K' },
+        { side: 'r', type: 'A' }, { side: 'r', type: 'A' },
+        { side: 'r', type: 'E' }, { side: 'r', type: 'E' },
+        { side: 'r', type: 'R' }, { side: 'r', type: 'R' },
+        { side: 'r', type: 'H' }, { side: 'r', type: 'H' },
+        { side: 'r', type: 'C' }, { side: 'r', type: 'C' },
+        { side: 'r', type: 'P' }, { side: 'r', type: 'P' }, { side: 'r', type: 'P' }, { side: 'r', type: 'P' }, { side: 'r', type: 'P' },
+        { side: 'b', type: 'K' },
+        { side: 'b', type: 'A' }, { side: 'b', type: 'A' },
+        { side: 'b', type: 'E' }, { side: 'b', type: 'E' },
+        { side: 'b', type: 'R' }, { side: 'b', type: 'R' },
+        { side: 'b', type: 'H' }, { side: 'b', type: 'H' },
+        { side: 'b', type: 'C' }, { side: 'b', type: 'C' },
+        { side: 'b', type: 'P' }, { side: 'b', type: 'P' }, { side: 'b', type: 'P' }, { side: 'b', type: 'P' }, { side: 'b', type: 'P' }
+      ];
+
+      let board = [];
+      let gameMode = 'ai';
+      let currentTurn = null;
+      let playerSide = null;
+      let aiSide = null;
+      let winnerSide = null;
+      let selected = null;
+      let validTargets = [];
+      let lastMove = null;
+      let isGameOver = false;
+      let isAiThinking = false;
+      let isAnimating = false;
+      let aiTimer = null;
+      let animTimer = null;
+
+      let capturedByRed = [];
+      let capturedByBlack = [];
+
+      const cellNodes = [];
+
+      const boardGrid = document.getElementById('boardGrid');
+      const statusText = document.getElementById('statusText');
+      const turnDot = document.getElementById('turnDot');
+      const redCountEl = document.getElementById('redCount');
+      const blackCountEl = document.getElementById('blackCount');
+      const redCapturedList = document.getElementById('redCapturedList');
+      const blackCapturedList = document.getElementById('blackCapturedList');
+      const restartBtn = document.getElementById('restartBtn');
+      const rulesBtn = document.getElementById('rulesBtn');
+      const modeAiBtn = document.getElementById('modeAiBtn');
+      const modePvpBtn = document.getElementById('modePvpBtn');
+      const rulesModal = document.getElementById('rulesModal');
+      const closeRulesBtn = document.getElementById('closeRulesBtn');
+      const resultModal = document.getElementById('resultModal');
+      const resultIllustration = document.getElementById('resultIllustration');
+      const resultText = document.getElementById('resultText');
+      const playAgainBtn = document.getElementById('playAgainBtn');
+
+      function buildBoardDom() {
+        boardGrid.innerHTML = '';
+        cellNodes.length = 0;
+
+        for (let r = 0; r < ROWS; r++) {
+          const rowArr = [];
+          for (let c = 0; c < COLS; c++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+
+            const pieceEl = document.createElement('div');
+            pieceEl.className = 'piece';
+
+            cell.appendChild(pieceEl);
+            cell.addEventListener('click', () => handleCellClick(r, c));
+            boardGrid.appendChild(cell);
+
+            rowArr.push({ cell, pieceEl });
+          }
+          cellNodes.push(rowArr);
+        }
+      }
+
+      function cloneBoard(src) {
+        return src.map(row => row.map(cell => (cell ? { ...cell } : null)));
+      }
+
+      function inBounds(r, c) {
+        return r >= 0 && r < ROWS && c >= 0 && c < COLS;
+      }
+
+      function shuffleDeck() {
+        const deck = PIECE_DECK.map(p => ({ ...p, revealed: false }));
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [deck[i], deck[j]] = [deck[j], deck[i]];
+        }
+        return deck;
+      }
+
+      function triggerActionPace(r, c, actionType) {
+        if (animTimer) clearTimeout(animTimer);
+        isAnimating = true;
+
+        const node = cellNodes[r] && cellNodes[r][c];
+        if (node) {
+          const { cell, pieceEl } = node;
+          pieceEl.classList.remove('flip-anim', 'step-anim');
+          cell.classList.remove('capture-flash');
+          void pieceEl.offsetWidth;
+
+          if (actionType === 'flip') {
+            pieceEl.classList.add('flip-anim');
+          } else if (actionType === 'capture') {
+            pieceEl.classList.add('step-anim');
+            cell.classList.add('capture-flash');
+          } else if (actionType === 'move') {
+            pieceEl.classList.add('step-anim');
+          }
+        }
+
+        animTimer = setTimeout(() => {
+          isAnimating = false;
+        }, ACTION_LOCK_MS);
+      }
+
+      function initGame() {
+        if (aiTimer) clearTimeout(aiTimer);
+        if (animTimer) clearTimeout(animTimer);
+        const shuffled = shuffleDeck();
+        board = [];
+        let idx = 0;
+        for (let r = 0; r < ROWS; r++) {
+          const row = [];
+          for (let c = 0; c < COLS; c++) {
+            row.push(shuffled[idx++]);
+          }
+          board.push(row);
+        }
+
+        currentTurn = null;
+        playerSide = null;
+        aiSide = null;
+        winnerSide = null;
+        selected = null;
+        validTargets = [];
+        lastMove = null;
+        capturedByRed = [];
+        capturedByBlack = [];
+        isGameOver = false;
+        isAiThinking = false;
+        isAnimating = false;
+        resultModal.classList.remove('open');
+        updateStatusUI();
+        renderCapturedPanels();
+        renderBoard();
+      }
+
+      function canCapturePiece(attacker, defender) {
+        if (!attacker || !defender || !defender.revealed) return false;
+        if (attacker.side === defender.side) return false;
+        if (attacker.type === 'C') return false;
+        if (attacker.type === 'P') {
+          return defender.type === 'K' || defender.type === 'P';
+        }
+        if (attacker.type === 'K' && defender.type === 'P') {
+          return false;
+        }
+        return RANK[attacker.type] >= RANK[defender.type];
+      }
+
+      function getValidMoves(b, r, c) {
+        const piece = b[r][c];
+        if (!piece || !piece.revealed) return [];
+        const targets = [];
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+        for (const [dr, dc] of dirs) {
+          const nr = r + dr;
+          const nc = c + dc;
+          if (!inBounds(nr, nc)) continue;
+          const dest = b[nr][nc];
+          if (!dest) {
+            targets.push({ r: nr, c: nc, isCapture: false });
+          } else if (piece.type !== 'C' && canCapturePiece(piece, dest)) {
+            targets.push({ r: nr, c: nc, isCapture: true });
+          }
+        }
+
+        if (piece.type === 'C') {
+          for (const [dr, dc] of dirs) {
+            let nr = r + dr;
+            let nc = c + dc;
+            let screenFound = false;
+            while (inBounds(nr, nc)) {
+              const dest = b[nr][nc];
+              if (!screenFound) {
+                if (dest) screenFound = true;
+              } else {
+                if (dest) {
+                  if (dest.revealed && dest.side !== piece.side) {
+                    targets.push({ r: nr, c: nc, isCapture: true });
+                  }
+                  break;
+                }
+              }
+              nr += dr;
+              nc += dc;
+            }
+          }
+        }
+
+        return targets;
+      }
+
+      function countRemainingPieces(b) {
+        let red = 0;
+        let black = 0;
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const p = b[r][c];
+            if (!p) continue;
+            if (p.side === 'r') red++;
+            else black++;
+          }
+        }
+        return { red, black };
+      }
+
+      function hasAnyAction(b, side) {
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const p = b[r][c];
+            if (!p) continue;
+            if (!p.revealed) return true;
+            if (p.side === side && getValidMoves(b, r, c).length > 0) {
+              return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      function showWinResult(winSide) {
+        isGameOver = true;
+        winnerSide = winSide;
+        resultText.className = 'result-text';
+
+        if (gameMode === 'ai') {
+          const userWon = winSide === playerSide;
+          if (userWon) {
+            resultIllustration.innerHTML = getCelebrateArt('#5B768E');
+            resultText.textContent = '你贏了';
+          } else {
+            resultIllustration.innerHTML = ART_LOSE;
+            resultText.textContent = '你輸了';
+          }
+        } else {
+          if (winSide === 'r') {
+            resultIllustration.innerHTML = getCelebrateArt('#B54949');
+            resultText.classList.add('red-win');
+            resultText.textContent = '紅方勝利';
+          } else {
+            resultIllustration.innerHTML = getCelebrateArt('#2D4052');
+            resultText.classList.add('black-win');
+            resultText.textContent = '黑方勝利';
+          }
+        }
+
+        updateStatusUI();
+        setTimeout(() => resultModal.classList.add('open'), RESULT_MODAL_DELAY);
+      }
+
+      function finishTurn(nextSide, actionInfo) {
+        selected = null;
+        validTargets = [];
+        currentTurn = nextSide;
+
+        const counts = countRemainingPieces(board);
+        updateStatusUI();
+        renderCapturedPanels();
+        renderBoard();
+
+        if (actionInfo) {
+          triggerActionPace(actionInfo.r, actionInfo.c, actionInfo.type);
+        }
+
+        if (counts.red === 0 || counts.black === 0) {
+          const winSide = counts.red === 0 ? 'b' : 'r';
+          showWinResult(winSide);
+          return;
+        }
+
+        if (!hasAnyAction(board, currentTurn)) {
+          const winSide = currentTurn === 'r' ? 'b' : 'r';
+          showWinResult(winSide);
+          return;
+        }
+
+        if (gameMode === 'ai' && currentTurn === aiSide && !isGameOver) {
+          isAiThinking = true;
+          updateStatusUI();
+          aiTimer = setTimeout(performAiTurn, AI_THINK_DELAY);
+        }
+      }
+
+      function flipPieceAt(r, c) {
+        const piece = board[r][c];
+        if (!piece || piece.revealed) return;
+
+        piece.revealed = true;
+        lastMove = { from: null, to: { r, c } };
+
+        if (currentTurn === null) {
+          playerSide = piece.side;
+          aiSide = piece.side === 'r' ? 'b' : 'r';
+          finishTurn(aiSide, { r, c, type: 'flip' });
+        } else {
+          const nextSide = currentTurn === 'r' ? 'b' : 'r';
+          finishTurn(nextSide, { r, c, type: 'flip' });
+        }
+      }
+
+      function movePiece(fromR, fromC, toR, toC) {
+        const attacker = board[fromR][fromC];
+        const captured = board[toR][toC];
+
+        if (captured) {
+          const record = { side: captured.side, type: captured.type };
+          if (attacker.side === 'r') {
+            capturedByRed.push(record);
+            capturedByRed.sort((a, b) => RANK[b.type] - RANK[a.type]);
+          } else {
+            capturedByBlack.push(record);
+            capturedByBlack.sort((a, b) => RANK[b.type] - RANK[a.type]);
+          }
+        }
+
+        board[toR][toC] = attacker;
+        board[fromR][fromC] = null;
+        lastMove = { from: { r: fromR, c: fromC }, to: { r: toR, c: toC } };
+
+        const nextSide = currentTurn === 'r' ? 'b' : 'r';
+        finishTurn(nextSide, { r: toR, c: toC, type: captured ? 'capture' : 'move' });
+      }
+
+      function performAiTurn() {
+        if (isGameOver || currentTurn !== aiSide) {
+          isAiThinking = false;
+          return;
+        }
+
+        const captureActions = [];
+        const moveActions = [];
+        const flipActions = [];
+
+        function isThreatenedAt(testBoard, tr, tc, myPiece) {
+          for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+              const enemy = testBoard[r][c];
+              if (enemy && enemy.revealed && enemy.side !== myPiece.side) {
+                const enemyMoves = getValidMoves(testBoard, r, c);
+                if (enemyMoves.some(m => m.r === tr && m.c === tc && m.isCapture)) {
+                  return true;
+                }
+              }
+            }
+          }
+          return false;
+        }
+
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const p = board[r][c];
+            if (!p) continue;
+            if (!p.revealed) {
+              flipActions.push({ r, c });
+            } else if (p.side === aiSide) {
+              const moves = getValidMoves(board, r, c);
+              for (const m of moves) {
+                if (m.isCapture) {
+                  const target = board[m.r][m.c];
+                  const sim = cloneBoard(board);
+                  sim[m.r][m.c] = p;
+                  sim[r][c] = null;
+                  const endangered = isThreatenedAt(sim, m.r, m.c, p);
+                  const gain = AI_VALUE[target.type] - (endangered ? AI_VALUE[p.type] * 0.85 : 0);
+                  captureActions.push({ fromR: r, fromC: c, toR: m.r, toC: m.c, score: gain });
+                } else {
+                  const wasDanger = isThreatenedAt(board, r, c, p);
+                  const sim = cloneBoard(board);
+                  sim[m.r][m.c] = p;
+                  sim[r][c] = null;
+                  const nowDanger = isThreatenedAt(sim, m.r, m.c, p);
+                  let score = 0;
+                  if (wasDanger && !nowDanger) score += AI_VALUE[p.type] * 0.7;
+                  if (!wasDanger && nowDanger) score -= AI_VALUE[p.type] * 0.9;
+                  moveActions.push({ fromR: r, fromC: c, toR: m.r, toC: m.c, score });
+                }
+              }
+            }
+          }
+        }
+
+        isAiThinking = false;
+
+        captureActions.sort((a, b) => b.score - a.score);
+        if (captureActions.length > 0 && captureActions[0].score > -10) {
+          const best = captureActions[0];
+          movePiece(best.fromR, best.fromC, best.toR, best.toC);
+          return;
+        }
+
+        moveActions.sort((a, b) => b.score - a.score);
+        if (moveActions.length > 0 && moveActions[0].score > 15) {
+          const best = moveActions[0];
+          movePiece(best.fromR, best.fromC, best.toR, best.toC);
+          return;
+        }
+
+        if (flipActions.length > 0) {
+          const chosenFlip = flipActions[Math.floor(Math.random() * flipActions.length)];
+          flipPieceAt(chosenFlip.r, chosenFlip.c);
+          return;
+        }
+
+        if (moveActions.length > 0) {
+          const topScore = moveActions[0].score;
+          const safeCandidates = moveActions.filter(m => m.score === topScore);
+          const chosenMove = safeCandidates[Math.floor(Math.random() * safeCandidates.length)];
+          movePiece(chosenMove.fromR, chosenMove.fromC, chosenMove.toR, chosenMove.toC);
+        }
+      }
+
+      function handleCellClick(r, c) {
+        if (isGameOver || isAiThinking || isAnimating) return;
+        if (gameMode === 'ai' && currentTurn !== null && currentTurn === aiSide) return;
+
+        const clicked = board[r][c];
+
+        if (selected && validTargets.some(t => t.r === r && t.c === c)) {
+          movePiece(selected.r, selected.c, r, c);
+          return;
+        }
+
+        if (clicked && !clicked.revealed) {
+          selected = null;
+          validTargets = [];
+          flipPieceAt(r, c);
+          return;
+        }
+
+        if (clicked && clicked.revealed && clicked.side === currentTurn) {
+          if (selected && selected.r === r && selected.c === c) {
+            selected = null;
+            validTargets = [];
+          } else {
+            selected = { r, c };
+            validTargets = getValidMoves(board, r, c);
+          }
+          renderBoard();
+          return;
+        }
+
+        if (selected) {
+          selected = null;
+          validTargets = [];
+          renderBoard();
+        }
+      }
+
+      function renderCapturedPanels() {
+        renderCapturedRow(redCapturedList, capturedByRed);
+        renderCapturedRow(blackCapturedList, capturedByBlack);
+      }
+
+      function renderCapturedRow(container, list) {
+        container.innerHTML = '';
+        if (list.length === 0) {
+          const emptyEl = document.createElement('span');
+          emptyEl.className = 'captured-empty';
+          emptyEl.textContent = '—';
+          container.appendChild(emptyEl);
+          return;
+        }
+
+        for (const item of list) {
+          const badge = document.createElement('span');
+          badge.className = `mini-piece ${item.side === 'r' ? 'red' : 'black'}`;
+          badge.textContent = PIECE_NAMES[item.side][item.type];
+          container.appendChild(badge);
+        }
+      }
+
+      function updateStatusUI() {
+        const counts = countRemainingPieces(board);
+        redCountEl.textContent = `紅 ${counts.red}`;
+        blackCountEl.textContent = `黑 ${counts.black}`;
+
+        turnDot.className = 'turn-dot';
+        if (currentTurn === 'r') turnDot.classList.add('red');
+        if (currentTurn === 'b') turnDot.classList.add('black');
+
+        if (isGameOver && winnerSide) {
+          const winLabel = winnerSide === 'r' ? '紅方勝利' : '黑方勝利';
+          if (gameMode === 'ai') {
+            statusText.textContent = winnerSide === playerSide ? '對局結束・你贏了' : '對局結束・你輸了';
+          } else {
+            statusText.textContent = `對局結束・${winLabel}`;
+          }
+        } else if (currentTurn === null) {
+          statusText.textContent = gameMode === 'ai'
+            ? '請點擊任一蓋牌開局'
+            : '玩家 1 請翻開第一顆棋子';
+        } else if (isAiThinking) {
+          statusText.textContent = '電腦思考中...';
+        } else {
+          const sideLabel = currentTurn === 'r' ? '紅方' : '黑方';
+          if (gameMode === 'ai') {
+            statusText.textContent = currentTurn === playerSide
+              ? `輪到你（${sideLabel}）`
+              : `輪到電腦（${sideLabel}）`;
+          } else {
+            statusText.textContent = `輪到${sideLabel}行動`;
+          }
+        }
+      }
+
+      function renderBoard() {
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const { cell, pieceEl } = cellNodes[r][c];
+            cell.className = 'cell';
+
+            if (lastMove) {
+              if (lastMove.from && lastMove.from.r === r && lastMove.from.c === c) {
+                cell.classList.add('last-from');
+              }
+              if (lastMove.to.r === r && lastMove.to.c === c) {
+                cell.classList.add('last-to');
+              }
+            }
+
+            const target = validTargets.find(t => t.r === r && t.c === c);
+            if (target) {
+              cell.classList.add(target.isCapture ? 'valid-capture' : 'valid-move');
+            }
+
+            const piece = board[r][c];
+            if (!piece) {
+              pieceEl.className = 'piece';
+              pieceEl.textContent = '';
+            } else if (!piece.revealed) {
+              pieceEl.className = 'piece visible covered';
+              pieceEl.textContent = '';
+            } else {
+              const isSelected = selected && selected.r === r && selected.c === c;
+              pieceEl.className = `piece visible revealed ${piece.side === 'r' ? 'red' : 'black'}${isSelected ? ' selected' : ''}`;
+              pieceEl.textContent = PIECE_NAMES[piece.side][piece.type];
+            }
+          }
+        }
+      }
+
+      function switchMode(newMode) {
+        if (gameMode === newMode) return;
+        gameMode = newMode;
+        modeAiBtn.classList.toggle('active', gameMode === 'ai');
+        modePvpBtn.classList.toggle('active', gameMode === 'pvp');
+        initGame();
+      }
+
+      modeAiBtn.addEventListener('click', () => switchMode('ai'));
+      modePvpBtn.addEventListener('click', () => switchMode('pvp'));
+
+      restartBtn.addEventListener('click', initGame);
+      playAgainBtn.addEventListener('click', initGame);
+      rulesBtn.addEventListener('click', () => rulesModal.classList.add('open'));
+      closeRulesBtn.addEventListener('click', () => rulesModal.classList.remove('open'));
+      rulesModal.addEventListener('click', (e) => {
+        if (e.target === rulesModal) rulesModal.classList.remove('open');
+      });
+      resultModal.addEventListener('click', (e) => {
+        if (e.target === resultModal) resultModal.classList.remove('open');
+      });
+
+      buildBoardDom();
+      initGame();
+    })();
+  </script>
+</body>
+</html>
